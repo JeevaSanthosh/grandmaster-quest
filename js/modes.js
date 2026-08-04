@@ -287,7 +287,7 @@ async function scoreMove(fenBefore, fenAfter, san, ply){
     const wcp = stmAfter==="w" ? after : -after;
     $("evalFill").style.width=(50+Math.max(-45,Math.min(45,wcp/22)))+"%";
     /* local coach reaction */
-    if(!P.anthropicKey){
+    if(!claudeReady()){
       const cb=$("gameCoach");
       if(loss>=200) cb.textContent="😬 That one stung — was anything hanging? Scan checks, captures, threats before you move.";
       else if(loss>=90) cb.textContent="Decent, but there was a stronger idea in there. Keep hunting!";
@@ -317,14 +317,25 @@ async function engineMove(){
   if(endCheck())return;
   $("gameStatus").textContent = MS.game.in_check() ? "⚠️ CHECK — defend your king!" : "Your move";
   if(MS.game.in_check()) say("Check! Defend your king.");
-  /* Claude live explainer: after each engine move, say what it did and why it matters */
-  if(P.anthropicKey){
+  /* Live explainer: Claude if unlocked; otherwise the free built-in coach describes the move */
+  if(claudeReady()){
     const hist=MS.game.history();
     askClaude(`You are a live chess coach for a kid/teen student playing ${MS.color==="w"?"White":"Black"}. The engine (${MS.color==="w"?"Black":"White"}) just played ${hist[hist.length-1]}.
 FEN now: ${MS.game.fen()}
 Last moves: ${hist.slice(-6).join(" ")}
 In MAX 28 words: explain in simple words what that engine move does or threatens, and what the student should watch out for now. Plain text, friendly, no move spoilers for the student's best reply.`)
       .then(t=>{ if(MS&&!MS.over)$("gameCoach").textContent="🤖 "+t.trim().slice(0,240); }).catch(()=>{});
+  } else {
+    const hv=MS.game.history({verbose:true}), lastV=hv[hv.length-1];
+    if(lastV){
+      let s=`Engine played ${lastV.san}. `;
+      if(lastV.san.includes("+")) s+="It's CHECK — deal with your king first. ";
+      else if(lastV.captured) s+=`It captured your ${PIECE_NAMES[lastV.captured]} — can you take back or hit something bigger? `;
+      else if(lastV.flags.includes("k")||lastV.flags.includes("q")) s+="It castled to safety. ";
+      else s+="Ask yourself: what does that piece attack from its new square? ";
+      s+="Scan checks, captures, threats before you reply.";
+      $("gameCoach").textContent="🤖 "+s;
+    }
   }
 }
 
@@ -373,7 +384,7 @@ $("btnHint").onclick = async ()=>{
   MS.hintsUsed++;
   const cb=$("gameCoach"); cb.classList.add("think"); cb.textContent="💡 Scanning the board…";
   try{
-    if(P.anthropicKey){
+    if(hasClaude()){
       const t=await askClaude(`Chess hint request. Student plays ${MS.color==="w"?"White":"Black"} (side to move). FEN: ${MS.game.fen()}. Legal moves: ${MS.game.moves().join(", ")}. Give ONE hint (max 18 words) pointing at the best idea WITHOUT stating the exact move. Plain text.`);
       cb.classList.remove("think"); cb.textContent="💡 "+t.trim().slice(0,200);
     } else {
@@ -409,7 +420,7 @@ function localExplain(){
 $("btnWhy").onclick = async ()=>{
   if(!MS) return;
   const cb=$("gameCoach");
-  if(!P.anthropicKey){ cb.textContent="❓ "+localExplain(); return; }
+  if(!hasClaude()){ cb.textContent="❓ "+localExplain(); return; }
   cb.classList.add("think"); cb.textContent="❓ Analyzing what just happened…";
   try{
     const hist=MS.game.history();
@@ -430,7 +441,7 @@ async function askCoach(){
   const q=$("askBox").value.trim();
   if(!q) return;
   const cb=$("gameCoach");
-  if(!P.anthropicKey){
+  if(!claudeReady()){
     cb.textContent="🙋 To ask me questions mid-game, add a Claude API key in ⚙ Settings. Meanwhile: checks, captures, threats — scan them in that order every move!";
     return;
   }
@@ -481,7 +492,7 @@ function placeNow(){
   else if(avg>=95)  lvl=5;
   else if(avg>=80)  lvl=6;
   else if(avg>=65)  lvl=7;
-  else lvl = bestBeat>=14 ? 10 : bestBeat>=8 ? 9 : 8;
+  else lvl = bestBeat>=14 ? 12 : bestBeat>=8 ? 11 : bestBeat>=4 ? 10 : 8;   // 8 = Opening Lab for strong-but-unproven
   const base = bestBeat>=0 ? eloForSkill(bestBeat)+50 : eloForSkill(PL.skill)-120;
   const est  = 2200 - Math.round(7*avg);
   const elo  = Math.max(400, Math.min(2400, Math.round((base+est)/2)));
@@ -489,7 +500,7 @@ function placeNow(){
   autoClearBelow(lvl);
   recordElo(elo);
   saveP(); PL.active=false;
-  const msg = lvl<=7
+  const msg = lvl<=9
     ? `You're placed at Level ${lvl}: ${levelDef(lvl).title}. We'll lock in the fundamentals for that level first, then climb — starting Elo ${elo}.`
     : `Strong play! Straight to Level ${lvl}: ${levelDef(lvl).title} at Elo ${elo}. The arena awaits.`;
   overlay("🏅","Placement complete", msg, "To the wall chart", ()=>{renderHome();show("screen-home");});
@@ -501,6 +512,7 @@ function autoClearBelow(n){
     if(l.type==="drill")l.drills.forEach((d,i)=>P.drills[l.n+"-"+i]=true);
     if(l.type==="quiz") l.quiz.forEach((q,i)=>P.quiz[l.n+"-"+i]=true);
     if(l.type==="mate") l.mates.forEach((m,i)=>P.mates[l.n+"-"+i]=true);
+    if(l.type==="rep")  l.lines.forEach(id=>P.repMastery[id]=Math.max(P.repMastery[id]||0,1));
     if(l.type==="play") P.arena[l.n]=l.winsNeeded;
   });
 }
@@ -521,7 +533,7 @@ async function matchReport(result,text,ex){
   const worst=[...MS.moveLog].sort((a,b)=>b.loss-a.loss).slice(0,3).filter(m=>m.loss>=90);
   const precise=MS.moveLog.filter(m=>m.loss<=30).length;
   let rep=null;
-  if(P.anthropicKey){
+  if(hasClaude()){
     try{
       const out=await askClaude(
 `Supportive chess coach reviewing a teen student's game. Student played ${MS.color==="w"?"WHITE":"BLACK"}, result ${result.toUpperCase()}, accuracy ${ex.acc}%, vs ~${ex.opp} engine.
@@ -585,18 +597,22 @@ Respond ONLY JSON: {"summary":"2 friendly sentences","strengths":["…","…"],"
 /* =================================================================
    OPENING REPERTOIRE TRAINER
    ================================================================= */
-let R=null;
-function openRepMenu(){
-  R=null;
+let R=null, REPCTX=null;   // REPCTX = the Opening Lab level that sent us here (or null)
+function openRepMenu(reqLevel){
+  R=null; REPCTX=reqLevel||null;
   $("repPlay").classList.add("hidden");
   $("repMenu").classList.remove("hidden");
-  $("repTitle2").textContent="Opening trainer";
-  $("repMenu").innerHTML='<p class="small dim">Pick a line, then play YOUR side\'s moves from memory. 3 clean run-throughs = mastered.</p><div class="replines">'+
+  $("repTitle2").textContent = REPCTX ? `L${REPCTX.n} · ${REPCTX.title}` : "Opening trainer";
+  const req = REPCTX ? REPCTX.lines : [];
+  $("repMenu").innerHTML='<p class="small dim">'+(REPCTX
+      ? 'Complete one clean run of every <b style="color:var(--amber)">REQUIRED</b> line to clear this level. Tip: study each line first in 📚 Handbook → Opening walkthroughs.'
+      : "Pick a line, then play YOUR side's moves from memory. 3 clean run-throughs = mastered.")+'</p><div class="replines">'+
     REPERTOIRE.map(l=>{
       const m=P.repMastery[l.id]||0;
+      const isReq=req.includes(l.id);
       return `<div class="repline" data-id="${l.id}">
         <span style="font-size:22px">${l.side==="w"?"♙":"♟"}</span>
-        <span class="nm"><b>${l.name}</b><span>${l.desc}</span></span>
+        <span class="nm"><b>${l.name}${isReq?(m>=1?' <span style="color:var(--green)">✓</span>':' <span style="color:var(--amber)">· REQUIRED</span>'):""}</b><span>${l.desc}</span></span>
         <span class="ms">${"★".repeat(Math.min(3,m))}${"☆".repeat(Math.max(0,3-m))}</span></div>`;
     }).join("")+"</div>";
   $("repMenu").querySelectorAll(".repline").forEach(el=>el.onclick=()=>startRepLine(REPERTOIRE.find(l=>l.id===el.dataset.id)));
@@ -644,8 +660,9 @@ function repClick(sq){
     const det=R.game.move({from:mv.from,to:mv.to,promotion:"q"});
     const played=R.game.history().slice(-1)[0];
     if(played===expected){
+      const whyIdx=R.idx;
       R.idx++; R.fails=0; SFX.star();
-      $("repCoach").textContent=hype(DRILL_HYPE)+" That's the book move.";
+      $("repCoach").textContent="✓ "+(R.line.why[whyIdx]||hype(DRILL_HYPE));
       repPaint({last:[det.from,det.to]});
       repAdvanceOpp();
     } else {
@@ -663,11 +680,12 @@ function repClick(sq){
 function repLineDone(){
   P.repMastery[R.line.id]=(P.repMastery[R.line.id]||0)+1;
   addXP(15); saveP(); SFX.win();
-  const m=P.repMastery[R.line.id];
+  const m=P.repMastery[R.line.id], ctx=REPCTX;
   say(m>=3?"Line mastered! Outstanding.":"Line complete!");
+  if(checkLevelUp())return;                    // Opening Lab cleared → level-up overlay
   overlay(m>=3?"🏅":"📖", m>=3?"LINE MASTERED!":"Line complete!",
     `${R.line.name} — run-through ${m}${m>=3?" · fully mastered! +15 XP":" of 3 · +15 XP"}`,
-    "Back to lines", openRepMenu);
+    "Back to lines", ()=>openRepMenu(ctx));
 }
 
 /* =================================================================
@@ -680,7 +698,7 @@ function bindAll(){
   };
   $("btnQuick").onclick=()=>openSetup({mode:"quick"});
   $("btnPlacement").onclick=startPlacement;
-  $("btnRepertoire").onclick=openRepMenu;
+  $("btnRepertoire").onclick=()=>openRepMenu();
   $("btnBook").onclick=()=>openBook();
   $("bookBack").onclick=()=>{renderHome();show("screen-home");};
   $("repBack").onclick=()=>{renderHome();show("screen-home");};
