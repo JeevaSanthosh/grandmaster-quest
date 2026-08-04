@@ -1,0 +1,299 @@
+/* Grandmaster Quest — app core: state, storage, elo, sound, voice, GitHub KB, dashboard */
+"use strict";
+
+const $ = id => document.getElementById(id);
+
+/* ---------------- profile ---------------- */
+let P = null;
+const DEFAULT_P = () => ({
+  name:"player1",
+  level:1, xp:0, streak:0, lastDay:"",
+  elo:null, eloHist:[],                       // null until placement or first rated game
+  placed:false,
+  drills:{}, quiz:{}, mates:{}, arena:{},
+  stats:{w:0,l:0,d:0,g:0},
+  boardSeconds:0, accHist:[],
+  reports:[],
+  repMastery:{},                              // lineId -> completions
+  sfx:true, voice:false,
+  parentPin:"",
+  github:{owner:"",repo:"",token:"",branch:"main"},
+  anthropicKey:""
+});
+
+function loadP(){
+  try{
+    const raw = localStorage.getItem("gq:profile");
+    P = raw ? Object.assign(DEFAULT_P(), JSON.parse(raw)) : DEFAULT_P();
+  }catch(e){ P = DEFAULT_P(); }
+  const today = new Date().toDateString();
+  if(P.lastDay && P.lastDay!==today){
+    const diff = (new Date(today)-new Date(P.lastDay))/86400000;
+    P.streak = diff<=1.5 ? P.streak+1 : 0;
+  }
+  P.lastDay = today;
+  saveP();
+}
+let _saveT=null;
+function saveP(){
+  clearTimeout(_saveT);
+  _saveT=setTimeout(()=>{ try{ localStorage.setItem("gq:profile", JSON.stringify(P)); }catch(e){} },200);
+}
+
+/* ---------------- elo ---------------- */
+function eloUpdate(playerElo, oppElo, score /*1 win, .5 draw, 0 loss*/){
+  const K = 40;
+  const expected = 1/(1+Math.pow(10,(oppElo-playerElo)/400));
+  return Math.round(playerElo + K*(score-expected));
+}
+function recordElo(newElo){
+  P.elo = newElo;
+  P.eloHist.push({d:Date.now(), e:newElo});
+  P.eloHist = P.eloHist.slice(-60);
+  saveP(); hud();
+}
+
+/* ---------------- sound fx + voice ---------------- */
+let _ac=null;
+function _ctx(){ if(!_ac) _ac=new (window.AudioContext||window.webkitAudioContext)(); return _ac; }
+function beep(freq, dur, type){
+  if(!P.sfx) return;
+  try{
+    const ac=_ctx(), o=ac.createOscillator(), g=ac.createGain();
+    o.type=type||"triangle"; o.frequency.value=freq;
+    g.gain.setValueAtTime(.14, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001, ac.currentTime+(dur||.12));
+    o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime+(dur||.12));
+  }catch(e){}
+}
+const SFX = {
+  move:   ()=>beep(340,.08),
+  capture:()=>beep(190,.14,"sawtooth"),
+  check:  ()=>{beep(520,.1); setTimeout(()=>beep(660,.12),110);},
+  win:    ()=>{[440,554,659,880].forEach((f,i)=>setTimeout(()=>beep(f,.16),i*140));},
+  lose:   ()=>{[330,262,196].forEach((f,i)=>setTimeout(()=>beep(f,.18,"sine"),i*160));},
+  error:  ()=>beep(140,.2,"square"),
+  star:   ()=>{beep(700,.09); setTimeout(()=>beep(1050,.12),90);}
+};
+function say(text){
+  if(!P.voice || !("speechSynthesis" in window)) return;
+  try{
+    const u=new SpeechSynthesisUtterance(text);
+    u.rate=1.02; u.pitch=1.05;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+/* ---------------- toasts / overlay / hud ---------------- */
+function toast(msg,ms=2600){ const t=$("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),ms); }
+function overlay(emoji,title,text,btn,cb){
+  $("ovEmoji").textContent=emoji; $("ovTitle").textContent=title; $("ovText").textContent=text; $("ovBtn").textContent=btn||"Let's go";
+  $("overlay").classList.add("show");
+  $("ovBtn").onclick=()=>{ $("overlay").classList.remove("show"); cb&&cb(); };
+}
+function hud(){
+  $("hudLevel").textContent=P.level;
+  $("hudElo").textContent=P.elo==null?"—":P.elo;
+  $("hudXp").textContent=P.xp;
+  $("hudXpBar").style.width=Math.min(100,(P.xp%XP_PER_LEVEL))+"%";
+  $("hudStreak").textContent=P.streak;
+  $("btnMute").textContent=P.sfx?"🔊":"🔇";
+}
+function addXP(n){ P.xp+=n; hud(); saveP(); }
+
+const SCREENS=["screen-home","screen-setup","screen-drill","screen-quiz","screen-game","screen-rep","screen-report","screen-dash","screen-settings"];
+function show(id){ SCREENS.forEach(s=>$(s).classList.toggle("hidden",s!==id)); window.scrollTo({top:0}); }
+
+/* ---------------- levels helpers ---------------- */
+function levelDef(n){ return LEVELS.find(l=>l.n===n); }
+function levelComplete(l){
+  if(l.type==="drill") return l.drills.every((d,i)=>P.drills[l.n+"-"+i]);
+  if(l.type==="quiz")  return l.quiz.every((q,i)=>P.quiz[l.n+"-"+i]);
+  if(l.type==="mate")  return l.mates.every((m,i)=>P.mates[l.n+"-"+i]);
+  if(l.type==="play")  return (P.arena[l.n]||0) >= l.winsNeeded;
+  return false;
+}
+function checkLevelUp(){
+  const cur=levelDef(P.level);
+  if(cur && levelComplete(cur) && P.level<LEVELS.length){
+    P.level++; addXP(50); saveP(); hud();
+    const nxt=levelDef(P.level);
+    SFX.win();
+    overlay("🏆","LEVEL UP → "+P.level, `"${cur.title}" mastered! Next: ${nxt.title} — ${nxt.sub}.`, "Bring it on", ()=>{ renderHome(); show("screen-home"); });
+    return true;
+  }
+  return false;
+}
+
+/* ---------------- home ---------------- */
+function renderHome(){
+  hud();
+  const hasHist = P.stats.g>0 || P.xp>0;
+  $("homeGreeting").textContent = (hasHist?`Welcome back, ${P.name}`:`Welcome, ${P.name}`);
+  $("homeBlurb").textContent = !P.placed
+    ? "New here? Take the Placement Test — one to three quick real games that find your true starting level."
+    : `You're on Level ${P.level}: ${levelDef(P.level).title}. Pick up right where you left off.`;
+  const badges=[["🎯 Placed",P.placed],["♙ Pawn scholar",levelComplete(LEVELS[0])],["⚔ First win",P.stats.w>0],["🔥 3-day streak",P.streak>=3],["📖 Line mastered",Object.values(P.repMastery).some(v=>v>=3)]];
+  $("homeBadges").innerHTML=badges.map(([t,on])=>`<span class="badge ${on?"on":""}">${t}</span>`).join("");
+
+  const lad=$("ladder"); lad.innerHTML="";
+  LEVELS.forEach(l=>{
+    const done=levelComplete(l), now=l.n===P.level;
+    const div=document.createElement("div");
+    div.className="rung "+(done?"done":now?"now":"locked");
+    let st = done?"CLEARED":now?"IN PLAY":"LOCKED";
+    if(l.type==="play"&&(now||done)) st=`${Math.min(P.arena[l.n]||0,l.winsNeeded)}/${l.winsNeeded===999?"∞":l.winsNeeded} WINS`;
+    div.innerHTML=`<span class="no">L${String(l.n).padStart(2,"0")}</span>
+      <span class="nm"><b>${l.title}</b><span>${l.sub}</span></span><span class="st">${st}</span>`;
+    if(now){ const b=document.createElement("button"); b.textContent="Play"; b.onclick=()=>startLevel(l); div.appendChild(b); }
+    lad.appendChild(div);
+  });
+}
+function startLevel(l){
+  if(l.type==="drill"){ const i=l.drills.findIndex((d,i)=>!P.drills[l.n+"-"+i]); startDrill(l, i<0?0:i); }
+  else if(l.type==="quiz"){ const i=l.quiz.findIndex((q,i)=>!P.quiz[l.n+"-"+i]); startQuiz(l, i<0?0:i); }
+  else if(l.type==="mate"){ const i=l.mates.findIndex((m,i)=>!P.mates[l.n+"-"+i]); startMate(l, i<0?0:i); }
+  else openSetup({mode:"arena", level:l});
+}
+
+/* ---------------- GitHub knowledge base ---------------- */
+const GH = {
+  cfgOk(){ const g=P.github; return g && g.owner && g.repo && g.token; },
+  api(path){ return `https://api.github.com/repos/${P.github.owner}/${P.github.repo}/contents/${path}`; },
+  headers(){ return {"Authorization":"Bearer "+P.github.token, "Accept":"application/vnd.github+json"}; },
+
+  async put(path, obj, msg){
+    const url=this.api(path);
+    let sha;
+    const g=await fetch(url+"?ref="+(P.github.branch||"main"),{headers:this.headers()});
+    if(g.ok){ sha=(await g.json()).sha; }
+    const body={ message:msg, branch:P.github.branch||"main",
+      content: btoa(unescape(encodeURIComponent(JSON.stringify(obj,null,2)))) };
+    if(sha) body.sha=sha;
+    const r=await fetch(url,{method:"PUT",headers:this.headers(),body:JSON.stringify(body)});
+    if(!r.ok) throw new Error("GitHub "+r.status);
+    return true;
+  },
+
+  async syncMatch(rec){
+    if(!this.cfgOk()) return false;
+    const base=`knowledge-base/${P.name}`;
+    const ts=new Date().toISOString().replace(/[:.]/g,"-");
+    await this.put(`${base}/matches/${ts}.json`, rec, `match: ${rec.result} vs ${rec.opponent}`);
+    await this.put(`${base}/profile.json`, {
+      name:P.name, level:P.level, elo:P.elo, eloHist:P.eloHist, stats:P.stats,
+      accHist:P.accHist.slice(-30), repMastery:P.repMastery, updated:new Date().toISOString()
+    }, "profile update");
+    return true;
+  },
+
+  async syncAll(){
+    if(!this.cfgOk()){ toast("Set up GitHub in ⚙ Settings first"); return; }
+    try{
+      await this.put(`knowledge-base/${P.name}/profile.json`, {
+        name:P.name, level:P.level, elo:P.elo, eloHist:P.eloHist, stats:P.stats,
+        accHist:P.accHist.slice(-30), repMastery:P.repMastery,
+        reports:P.reports.slice(0,10), updated:new Date().toISOString()
+      }, "full profile sync");
+      toast("☁ Knowledge base synced ✓");
+    }catch(e){ toast("GitHub sync failed — check repo/token"); }
+  }
+};
+
+/* ---------------- Claude coach (optional) ---------------- */
+async function askClaude(prompt){
+  if(!P.anthropicKey) throw new Error("no key");
+  const res=await fetch("https://api.anthropic.com/v1/messages",{
+    method:"POST",
+    headers:{
+      "Content-Type":"application/json",
+      "x-api-key":P.anthropicKey,
+      "anthropic-version":"2023-06-01",
+      "anthropic-dangerous-direct-browser-access":"true"
+    },
+    body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:800,messages:[{role:"user",content:prompt}]})
+  });
+  if(!res.ok) throw new Error("api "+res.status);
+  const data=await res.json();
+  return (data.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n");
+}
+function parseJSON(txt){
+  try{ return JSON.parse(txt.replace(/```json|```/g,"").trim()); }
+  catch(e){ const m=txt.match(/\{[\s\S]*\}/); if(m){ try{return JSON.parse(m[0]);}catch(_){}} return null; }
+}
+
+/* ---------------- settings ---------------- */
+function openSettings(){
+  $("setName").value=P.name;
+  $("ghOwner").value=P.github.owner; $("ghRepo").value=P.github.repo;
+  $("ghToken").value=P.github.token; $("ghBranch").value=P.github.branch||"main";
+  $("akey").value=P.anthropicKey;
+  $("setVoice").textContent="🔈 Voice: "+(P.voice?"on":"off");
+  $("setSfx").textContent="🎵 Sound FX: "+(P.sfx?"on":"off");
+  show("screen-settings");
+}
+function bindSettings(){
+  $("btnSettings").onclick=openSettings;
+  $("setBack").onclick=()=>{renderHome();show("screen-home");};
+  $("setVoice").onclick=()=>{P.voice=!P.voice; $("setVoice").textContent="🔈 Voice: "+(P.voice?"on":"off"); if(P.voice)say("Voice coach online. Let's train, champion!"); saveP();};
+  $("setSfx").onclick=()=>{P.sfx=!P.sfx; $("setSfx").textContent="🎵 Sound FX: "+(P.sfx?"on":"off"); SFX.move(); saveP(); hud();};
+  $("setSave").onclick=()=>{
+    P.name=($("setName").value.trim()||"player1").replace(/[^\w-]/g,"_");
+    P.github={owner:$("ghOwner").value.trim(), repo:$("ghRepo").value.trim(),
+              token:$("ghToken").value.trim(), branch:$("ghBranch").value.trim()||"main"};
+    P.anthropicKey=$("akey").value.trim();
+    saveP(); toast("Settings saved ✓"); renderHome(); show("screen-home");
+  };
+  $("btnMute").onclick=()=>{P.sfx=!P.sfx; hud(); saveP(); if(P.sfx)SFX.move();};
+}
+
+/* ---------------- parent dashboard ---------------- */
+function openDash(){
+  $("dashBody").classList.add("hidden");
+  $("dashPinBox").classList.remove("hidden");
+  $("dashPin").value="";
+  $("dashPinMsg").textContent = P.parentPin ? "Enter the 4-digit parent PIN." : "First time: create a 4-digit parent PIN.";
+  show("screen-dash");
+}
+function renderDash(){
+  $("dashPinBox").classList.add("hidden");
+  $("dashBody").classList.remove("hidden");
+  $("dLevel").textContent=P.level; $("dElo").textContent=P.elo==null?"unrated":P.elo;
+  $("dW").textContent=P.stats.w; $("dD").textContent=P.stats.d; $("dL").textContent=P.stats.l;
+  $("dTime").textContent=Math.round(P.boardSeconds/60)+"m";
+  const acc=P.accHist.slice(-10);
+  $("dAcc").textContent=acc.length?Math.round(acc.reduce((a,b)=>a+b,0)/acc.length)+"%":"—";
+  drawEloChart();
+  $("dRep").innerHTML = REPERTOIRE.map(l=>{
+    const m=P.repMastery[l.id]||0;
+    return `<p>${l.name}: <b style="color:var(--ink)">${"★".repeat(Math.min(3,m))}${"☆".repeat(Math.max(0,3-m))}</b> ${m>=3?"(mastered)":""}</p>`;
+  }).join("");
+  $("dNotes").innerHTML = P.reports.length
+    ? P.reports.map(r=>`<p>📅 ${r.d} — <b style="color:var(--ink)">${r.r.toUpperCase()}</b> vs ${r.opp||"engine"} (${r.acc||"?"}% acc): ${r.notes||""}</p>`).join("")
+    : "<p>No matches yet.</p>";
+}
+function drawEloChart(){
+  const svg=$("eloChart"); const H=P.eloHist;
+  if(H.length<2){ svg.innerHTML='<text x="10" y="55" fill="#9AA7B0" font-size="11">Play rated matches to build the Elo curve.</text>'; return; }
+  const es=H.map(h=>h.e), min=Math.min(...es)-30, max=Math.max(...es)+30;
+  const X=i=>10+(i/(H.length-1))*300, Y=e=>100-((e-min)/(max-min))*90;
+  let path="M"+H.map((h,i)=>X(i).toFixed(1)+","+Y(h.e).toFixed(1)).join(" L");
+  svg.innerHTML=
+    `<path d="${path}" fill="none" stroke="#F5B942" stroke-width="2"/>`+
+    H.map((h,i)=>`<circle cx="${X(i)}" cy="${Y(h.e)}" r="2.6" fill="#F5B942"/>`).join("")+
+    `<text x="10" y="12" fill="#9AA7B0" font-size="10">${max-30}</text>`+
+    `<text x="10" y="106" fill="#9AA7B0" font-size="10">${min+30}</text>`;
+}
+function bindDash(){
+  $("btnDashboard").onclick=openDash;
+  $("dashBack1").onclick=()=>{renderHome();show("screen-home");};
+  $("dashBack2").onclick=()=>{renderHome();show("screen-home");};
+  $("dashPinGo").onclick=()=>{
+    const v=$("dashPin").value.trim();
+    if(!/^\d{4}$/.test(v)){ toast("PIN must be 4 digits"); return; }
+    if(!P.parentPin){ P.parentPin=v; saveP(); toast("PIN created ✓"); renderDash(); }
+    else if(P.parentPin===v){ renderDash(); }
+    else { toast("Wrong PIN"); SFX.error(); }
+  };
+  $("dashSync").onclick=()=>GH.syncAll();
+}
