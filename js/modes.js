@@ -317,10 +317,14 @@ async function engineMove(){
   if(endCheck())return;
   $("gameStatus").textContent = MS.game.in_check() ? "⚠️ CHECK — defend your king!" : "Your move";
   if(MS.game.in_check()) say("Check! Defend your king.");
-  /* optional Claude live commentary */
-  if(P.anthropicKey && Math.random()<.6){
-    askClaude(`You are a fun chess coach for a teen. Position FEN: ${MS.game.fen()}. Moves so far: ${MS.game.history().join(" ")}. In max 16 words, one encouraging coaching line about the current position for the ${MS.color==="w"?"White":"Black"} student. Plain text.`)
-      .then(t=>{ if(MS&&!MS.over)$("gameCoach").textContent=t.trim().slice(0,180); }).catch(()=>{});
+  /* Claude live explainer: after each engine move, say what it did and why it matters */
+  if(P.anthropicKey){
+    const hist=MS.game.history();
+    askClaude(`You are a live chess coach for a kid/teen student playing ${MS.color==="w"?"White":"Black"}. The engine (${MS.color==="w"?"Black":"White"}) just played ${hist[hist.length-1]}.
+FEN now: ${MS.game.fen()}
+Last moves: ${hist.slice(-6).join(" ")}
+In MAX 28 words: explain in simple words what that engine move does or threatens, and what the student should watch out for now. Plain text, friendly, no move spoilers for the student's best reply.`)
+      .then(t=>{ if(MS&&!MS.over)$("gameCoach").textContent="🤖 "+t.trim().slice(0,240); }).catch(()=>{});
   }
 }
 
@@ -380,6 +384,70 @@ $("btnHint").onclick = async ()=>{
     }
   }catch(e){ cb.classList.remove("think"); cb.textContent="💡 Checks, captures, threats — in that order!"; }
 };
+
+/* ---------------- "Why?" — explain the last move(s) ---------------- */
+const PIECE_NAMES={p:"pawn",n:"knight",b:"bishop",r:"rook",q:"queen",k:"king"};
+function localExplain(){
+  const hv=MS.game.history({verbose:true});
+  if(!hv.length) return "Nothing has happened yet — make your first move and I'll break it down!";
+  const last=hv[hv.length-1];
+  const who = last.color===MS.color ? "You" : "The engine";
+  let s = `${who} played ${last.san}. `;
+  if(last.san.includes("#")) s+="That's checkmate — the king is attacked with no escape, block, or capture. ";
+  else if(last.san.includes("+")) s+="It gives check — the king is attacked and must be dealt with immediately (move, block, or capture). ";
+  if(last.captured) s+=`It captured a ${PIECE_NAMES[last.captured]}${" (worth "+({p:1,n:3,b:3,r:5,q:9}[last.captured]||0)+" point"+(({p:1}[last.captured])?"":"s")+")"}. `;
+  if(last.flags.includes("k")||last.flags.includes("q")) s+="It castled — king tucked away safely and the rook joins the game. ";
+  if(last.flags.includes("p")) s+="A pawn promoted — a brand-new queen enters the battle! ";
+  if(last.flags.includes("e")) s+="That was en passant — the sneaky pawn capture in passing. ";
+  const ml=MS.moveLog[MS.moveLog.length-1];
+  if(ml){
+    if(ml.loss>=200) s+=`⚠ The engine thinks your last move (${ml.san}) gave away about ${(ml.loss/100).toFixed(1)} pawns of value — check for hanging pieces and threats you missed.`;
+    else if(ml.loss<=30) s+=`Your last move (${ml.san}) was close to the engine's best — great instincts.`;
+  }
+  return s + " (Add a Claude API key in ⚙ Settings for deeper move-by-move explanations.)";
+}
+$("btnWhy").onclick = async ()=>{
+  if(!MS) return;
+  const cb=$("gameCoach");
+  if(!P.anthropicKey){ cb.textContent="❓ "+localExplain(); return; }
+  cb.classList.add("think"); cb.textContent="❓ Analyzing what just happened…";
+  try{
+    const hist=MS.game.history();
+    const ml=MS.moveLog[MS.moveLog.length-1];
+    const t=await askClaude(`You are a patient chess teacher for a kid/teen student playing ${MS.color==="w"?"White":"Black"}.
+FEN: ${MS.game.fen()}
+Recent moves: ${hist.slice(-8).join(" ")||"(none)"}
+${ml?`Engine says the student's last move ${ml.san} lost ~${Math.round(ml.loss)} centipawns.`:""}
+In MAX 60 words, explain simply: (1) what the last move or two actually did, (2) WHY it matters (threats, captures, plans), (3) one idea the student should be thinking about. Encouraging tone, plain text.`);
+    cb.classList.remove("think"); cb.textContent="❓ "+t.trim().slice(0,420);
+    say(t.trim().slice(0,200));
+  }catch(e){ cb.classList.remove("think"); cb.textContent="❓ "+localExplain(); }
+};
+
+/* ---------------- Ask the coach anything (during the match) ---------------- */
+async function askCoach(){
+  if(!MS) return;
+  const q=$("askBox").value.trim();
+  if(!q) return;
+  const cb=$("gameCoach");
+  if(!P.anthropicKey){
+    cb.textContent="🙋 To ask me questions mid-game, add a Claude API key in ⚙ Settings. Meanwhile: checks, captures, threats — scan them in that order every move!";
+    return;
+  }
+  $("askBox").value="";
+  cb.classList.add("think"); cb.textContent="🙋 Thinking about your question…";
+  try{
+    const t=await askClaude(`You are a friendly chess coach for a kid/teen student playing ${MS.color==="w"?"White":"Black"} in a live game.
+FEN: ${MS.game.fen()}
+Moves so far: ${MS.game.history().join(" ")||"(game start)"}
+Student's question: "${q.slice(0,300)}"
+Answer in MAX 70 words, simple and encouraging. Teach the idea; don't hand them the exact best move unless they explicitly ask for it. Plain text.`);
+    cb.classList.remove("think"); cb.textContent="🙋 "+t.trim().slice(0,460);
+    say(t.trim().slice(0,200));
+  }catch(e){ cb.classList.remove("think"); cb.textContent="🙋 Hmm, I couldn't reach coach HQ — check the API key in ⚙ Settings."; }
+}
+$("askGo").onclick=askCoach;
+$("askBox").addEventListener("keydown",e=>{ if(e.key==="Enter") askCoach(); });
 
 /* =================================================================
    PLACEMENT TEST — adaptive, 1–3 realtime games
@@ -613,6 +681,8 @@ function bindAll(){
   $("btnQuick").onclick=()=>openSetup({mode:"quick"});
   $("btnPlacement").onclick=startPlacement;
   $("btnRepertoire").onclick=openRepMenu;
+  $("btnBook").onclick=()=>openBook();
+  $("bookBack").onclick=()=>{renderHome();show("screen-home");};
   $("repBack").onclick=()=>{renderHome();show("screen-home");};
   $("setupBack").onclick=()=>{renderHome();show("screen-home");};
   $("setupGo").onclick=startMatch;

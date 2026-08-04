@@ -101,7 +101,7 @@ function hud(){
 }
 function addXP(n){ P.xp+=n; hud(); saveP(); }
 
-const SCREENS=["screen-home","screen-setup","screen-drill","screen-quiz","screen-game","screen-rep","screen-report","screen-dash","screen-settings"];
+const SCREENS=["screen-home","screen-setup","screen-drill","screen-quiz","screen-game","screen-rep","screen-report","screen-dash","screen-settings","screen-book"];
 function show(id){ SCREENS.forEach(s=>$(s).classList.toggle("hidden",s!==id)); window.scrollTo({top:0}); }
 
 /* ---------------- levels helpers ---------------- */
@@ -145,16 +145,40 @@ function renderHome(){
     if(l.type==="play"&&(now||done)) st=`${Math.min(P.arena[l.n]||0,l.winsNeeded)}/${l.winsNeeded===999?"∞":l.winsNeeded} WINS`;
     div.innerHTML=`<span class="no">L${String(l.n).padStart(2,"0")}</span>
       <span class="nm"><b>${l.title}</b><span>${l.sub}</span></span><span class="st">${st}</span>`;
-    if(now){ const b=document.createElement("button"); b.textContent="Play"; b.onclick=()=>startLevel(l); div.appendChild(b); }
+    if(now){ const b=document.createElement("button"); b.textContent="Play"; b.onclick=()=>startLevel(l,false); div.appendChild(b); }
+    else if(done){ const b=document.createElement("button"); b.className="ghost"; b.textContent="↺ Review"; b.onclick=()=>startLevel(l,true); div.appendChild(b); }
     lad.appendChild(div);
   });
 }
-function startLevel(l){
-  if(l.type==="drill"){ const i=l.drills.findIndex((d,i)=>!P.drills[l.n+"-"+i]); startDrill(l, i<0?0:i); }
-  else if(l.type==="quiz"){ const i=l.quiz.findIndex((q,i)=>!P.quiz[l.n+"-"+i]); startQuiz(l, i<0?0:i); }
-  else if(l.type==="mate"){ const i=l.mates.findIndex((m,i)=>!P.mates[l.n+"-"+i]); startMate(l, i<0?0:i); }
+/* review=true replays a cleared level from its first mission (progress & XP already banked) */
+function startLevel(l, review){
+  if(l.type==="drill"){ const i=review?0:l.drills.findIndex((d,i)=>!P.drills[l.n+"-"+i]); startDrill(l, i<0?0:i); }
+  else if(l.type==="quiz"){ const i=review?0:l.quiz.findIndex((q,i)=>!P.quiz[l.n+"-"+i]); startQuiz(l, i<0?0:i); }
+  else if(l.type==="mate"){ const i=review?0:l.mates.findIndex((m,i)=>!P.mates[l.n+"-"+i]); startMate(l, i<0?0:i); }
   else openSetup({mode:"arena", level:l});
 }
+
+/* ---------------- chess handbook ---------------- */
+function openBook(topicId){
+  const list=$("bookList"); list.innerHTML="";
+  HANDBOOK.forEach(t=>{
+    const b=document.createElement("div");
+    b.className="bookitem"+(t.id===topicId?" on":"");
+    b.innerHTML=`<span>${t.icon}</span><span>${t.title}</span>`;
+    b.onclick=()=>showBookTopic(t.id);
+    list.appendChild(b);
+  });
+  if(topicId){
+    const t=HANDBOOK.find(x=>x.id===topicId);
+    $("bookTitle").textContent=t.icon+" "+t.title;
+    $("bookBody").innerHTML=t.html;
+  } else {
+    $("bookTitle").textContent="Pick a chapter →";
+    $("bookBody").innerHTML='<p class="small dim">The full technical foundation lives here: board geometry, how every piece moves, special rules, notation, draws, tactics, and tournament etiquette.</p>';
+  }
+  show("screen-book");
+}
+function showBookTopic(id){ openBook(id); }
 
 /* ---------------- GitHub knowledge base ---------------- */
 const GH = {

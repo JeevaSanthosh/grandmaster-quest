@@ -43,6 +43,7 @@
           <div class="row mt">
             <button class="ghost" id="btnPlacement">🎯 Placement test</button>
             <button class="ghost" id="btnRepertoire">📖 Opening trainer</button>
+            <button class="ghost" id="btnBook">📚 Chess handbook</button>
             <button class="ghost" id="btnDashboard">👨‍👩‍👧 Parent dashboard</button>
           </div>
         </div>
@@ -148,9 +149,14 @@
         </div>
         <div class="movelist mt" id="moveList">— scoresheet —</div>
         <div class="row mt">
+          <button class="ghost" id="btnWhy">❓ Why?</button>
           <button class="ghost" id="btnHint">💡 Hint</button>
           <button class="ghost" id="btnResign">🏳 Resign</button>
           <button class="ghost" id="gameBack">← Exit</button>
+        </div>
+        <div class="row mt askrow">
+          <input id="askBox" placeholder="Ask the coach anything about this game…">
+          <button id="askGo">Ask</button>
         </div>
       </div>
     </div>
@@ -243,6 +249,22 @@
             <button class="ghost" id="dashSync">☁ Sync knowledge base now</button>
           </div>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ HANDBOOK ============ -->
+  <section id="screen-book" class="hidden">
+    <div class="grid cols">
+      <div class="card">
+        <h2>Chess handbook</h2>
+        <p class="small dim">Every rule and idea in the game — quick, clear, kid-friendly. Tap a chapter.</p>
+        <div class="booklist" id="bookList"></div>
+        <div class="row mt"><button class="ghost" id="bookBack">← Home</button></div>
+      </div>
+      <div class="card">
+        <h2 id="bookTitle">Pick a chapter →</h2>
+        <div class="bookbody" id="bookBody"><p class="small dim">The full technical foundation lives here: board geometry, how every piece moves, special rules, notation, draws, tactics, and tournament etiquette.</p></div>
       </div>
     </div>
   </section>
