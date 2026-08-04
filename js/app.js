@@ -6,6 +6,7 @@ const $ = id => document.getElementById(id);
 /* ---------------- profile ---------------- */
 let P = null;
 const DEFAULT_P = () => ({
+  ver:3,
   name:"player1",
   level:1, xp:0, streak:0, lastDay:"",
   elo:null, eloHist:[],                       // null until placement or first rated game
@@ -18,7 +19,8 @@ const DEFAULT_P = () => ({
   sfx:true, voice:false,
   parentPin:"",
   github:{owner:"",repo:"",token:"",branch:"main"},
-  anthropicKey:""
+  anthropicKey:"",
+  secrets:{}                                   // {gh:{s,i,c}, ak:{s,i,c}} — AES-GCM encrypted with parent PIN
 });
 
 function loadP(){
@@ -26,6 +28,15 @@ function loadP(){
     const raw = localStorage.getItem("gq:profile");
     P = raw ? Object.assign(DEFAULT_P(), JSON.parse(raw)) : DEFAULT_P();
   }catch(e){ P = DEFAULT_P(); }
+  /* v3 migration: Opening Labs inserted at 8–9, arenas moved 8/9/10 → 10/11/12 */
+  if(!P.ver || P.ver<3){
+    const map={8:10,9:11,10:12};
+    const na={}; Object.keys(P.arena||{}).forEach(k=>{ na[map[k]||k]=P.arena[k]; }); P.arena=na;
+    [8,9,10].forEach(o=>{ if(P["r"+o]){ P["r"+map[o]]=P["r"+o]; delete P["r"+o]; } });
+    if(P.level>=8) P.level=map[P.level]||P.level;
+    P.secrets = P.secrets||{};
+    P.ver=3;
+  }
   const today = new Date().toDateString();
   if(P.lastDay && P.lastDay!==today){
     const diff = (new Date(today)-new Date(P.lastDay))/86400000;
@@ -38,6 +49,59 @@ let _saveT=null;
 function saveP(){
   clearTimeout(_saveT);
   _saveT=setTimeout(()=>{ try{ localStorage.setItem("gq:profile", JSON.stringify(P)); }catch(e){} },200);
+}
+
+/* ---------------- secret vault (AES-GCM, key derived from parent PIN) ----------------
+   Why: the site is public GitHub Pages and devices get shared. Tokens/keys are never
+   written to the repo at all; with the vault they're not even readable in localStorage —
+   only ciphertext is stored, decrypted in memory after a PIN prompt, once per session. */
+const SEC = { gh:null, ak:null };
+const _b64 = u8 => btoa(String.fromCharCode(...u8));
+const _ub64 = s => Uint8Array.from(atob(s), c=>c.charCodeAt(0));
+async function _deriveKey(pin, salt){
+  const km = await crypto.subtle.importKey("raw", new TextEncoder().encode("gq:"+pin), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2", salt, iterations:150000, hash:"SHA-256"}, km,
+    {name:"AES-GCM", length:256}, false, ["encrypt","decrypt"]);
+}
+async function encSecret(text, pin){
+  const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
+  const key=await _deriveKey(pin,salt);
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv}, key, new TextEncoder().encode(text)));
+  return {s:_b64(salt), i:_b64(iv), c:_b64(ct)};
+}
+async function decSecret(blob, pin){
+  const key=await _deriveKey(pin,_ub64(blob.s));
+  const pt=await crypto.subtle.decrypt({name:"AES-GCM", iv:_ub64(blob.i)}, key, _ub64(blob.c));
+  return new TextDecoder().decode(pt);
+}
+function hasSecret(kind){ return !!(SEC[kind] || (P.secrets&&P.secrets[kind]) || (kind==="ak"?P.anthropicKey:P.github.token)); }
+async function getSecret(kind){
+  if(SEC[kind]) return SEC[kind];
+  const legacy = kind==="ak" ? P.anthropicKey : P.github.token;     // pre-v3 plaintext
+  if(legacy){ SEC[kind]=legacy; return legacy; }
+  const blob = P.secrets && P.secrets[kind];
+  if(!blob) return null;
+  for(let t=0;t<3;t++){
+    const pin = window.prompt(kind==="gh" ? "Parent PIN to unlock GitHub sync:" : "Parent PIN to unlock the Claude coach:");
+    if(pin==null) return null;
+    try{ SEC[kind]=await decSecret(blob, pin.trim()); toast("Unlocked ✓"); return SEC[kind]; }
+    catch(e){ toast("Wrong PIN"); SFX.error(); }
+  }
+  return null;
+}
+async function storeSecret(kind, value){
+  if(!value){ return; }
+  let pin=P.parentPin;
+  if(!pin){
+    pin=(window.prompt("Create a 4-digit parent PIN — it encrypts your keys on this device:")||"").trim();
+    if(!/^\d{4}$/.test(pin)){ toast("PIN must be 4 digits — key NOT saved"); return false; }
+    P.parentPin=pin;
+  }
+  P.secrets=P.secrets||{};
+  P.secrets[kind]=await encSecret(value, pin);
+  SEC[kind]=value;
+  if(kind==="ak")P.anthropicKey=""; else P.github.token="";          // wipe any plaintext
+  return true;
 }
 
 /* ---------------- elo ---------------- */
@@ -110,6 +174,7 @@ function levelComplete(l){
   if(l.type==="drill") return l.drills.every((d,i)=>P.drills[l.n+"-"+i]);
   if(l.type==="quiz")  return l.quiz.every((q,i)=>P.quiz[l.n+"-"+i]);
   if(l.type==="mate")  return l.mates.every((m,i)=>P.mates[l.n+"-"+i]);
+  if(l.type==="rep")   return l.lines.every(id=>(P.repMastery[id]||0)>=1);
   if(l.type==="play")  return (P.arena[l.n]||0) >= l.winsNeeded;
   return false;
 }
@@ -143,6 +208,7 @@ function renderHome(){
     div.className="rung "+(done?"done":now?"now":"locked");
     let st = done?"CLEARED":now?"IN PLAY":"LOCKED";
     if(l.type==="play"&&(now||done)) st=`${Math.min(P.arena[l.n]||0,l.winsNeeded)}/${l.winsNeeded===999?"∞":l.winsNeeded} WINS`;
+    if(l.type==="rep"&&(now||done)) st=`${l.lines.filter(id=>(P.repMastery[id]||0)>=1).length}/${l.lines.length} LINES`;
     div.innerHTML=`<span class="no">L${String(l.n).padStart(2,"0")}</span>
       <span class="nm"><b>${l.title}</b><span>${l.sub}</span></span><span class="st">${st}</span>`;
     if(now){ const b=document.createElement("button"); b.textContent="Play"; b.onclick=()=>startLevel(l,false); div.appendChild(b); }
@@ -155,6 +221,7 @@ function startLevel(l, review){
   if(l.type==="drill"){ const i=review?0:l.drills.findIndex((d,i)=>!P.drills[l.n+"-"+i]); startDrill(l, i<0?0:i); }
   else if(l.type==="quiz"){ const i=review?0:l.quiz.findIndex((q,i)=>!P.quiz[l.n+"-"+i]); startQuiz(l, i<0?0:i); }
   else if(l.type==="mate"){ const i=review?0:l.mates.findIndex((m,i)=>!P.mates[l.n+"-"+i]); startMate(l, i<0?0:i); }
+  else if(l.type==="rep"){ openRepMenu(l); }
   else openSetup({mode:"arena", level:l});
 }
 
@@ -172,6 +239,7 @@ function openBook(topicId){
     const t=HANDBOOK.find(x=>x.id===topicId);
     $("bookTitle").textContent=t.icon+" "+t.title;
     $("bookBody").innerHTML=t.html;
+    if(topicId==="openings") initWalkthrough();
   } else {
     $("bookTitle").textContent="Pick a chapter →";
     $("bookBody").innerHTML='<p class="small dim">The full technical foundation lives here: board geometry, how every piece moves, special rules, notation, draws, tactics, and tournament etiquette.</p>';
@@ -180,21 +248,67 @@ function openBook(topicId){
 }
 function showBookTopic(id){ openBook(id); }
 
+/* ---------------- opening walkthrough (inside handbook) ---------------- */
+let OW=null;
+function initWalkthrough(){
+  const sel=$("owSel"); sel.innerHTML="";
+  REPERTOIRE.forEach(line=>{
+    const b=document.createElement("button"); b.className="ghost opt mini";
+    b.textContent=(line.side==="w"?"♙ ":"♟ ")+line.name.split("—")[0].trim();
+    b.onclick=()=>{ sel.querySelectorAll(".opt").forEach(x=>x.classList.remove("sel")); b.classList.add("sel"); owLoad(line); };
+    sel.appendChild(b);
+  });
+  buildBoard($("owBoard"), ()=>{}, false);
+  paint($("owBoard"), chessOcc(new Chess()), {});
+  $("owPrev").onclick=()=>owStepTo(OW?OW.idx-1:0);
+  $("owNext").onclick=()=>owStepTo(OW?OW.idx+1:0);
+  OW=null;
+}
+function owLoad(line){
+  OW={line, idx:0};
+  buildBoard($("owBoard"), ()=>{}, line.side==="b");
+  owStepTo(0);
+}
+function owStepTo(idx){
+  if(!OW){ toast("Pick a line first ☝"); return; }
+  const L=OW.line;
+  OW.idx=Math.max(0, Math.min(L.moves.length, idx));
+  const g=new Chess(); let last=null;
+  for(let i=0;i<OW.idx;i++) last=g.move(L.moves[i]);
+  paint($("owBoard"), chessOcc(g), last?{last:[last.from,last.to]}:{});
+  if(OW.idx===0){
+    $("owStep").textContent=`Start · ${L.moves.length} moves`;
+    $("owWhy").innerHTML=`<b>${L.name}</b> — ${L.desc}<br>Press <b>Next →</b> to walk through it.`;
+  } else {
+    const moveNo=Math.ceil(OW.idx/2), isWhite=OW.idx%2===1;
+    const san=L.moves[OW.idx-1];
+    const yours=(isWhite?"w":"b")===L.side;
+    $("owStep").textContent=`${moveNo}${isWhite?".":"…"} ${san}  (${OW.idx}/${L.moves.length})`;
+    $("owWhy").innerHTML=`<b>${moveNo}${isWhite?".":"…"} ${san}</b>${yours?" — YOUR move":""}<br>${L.why[OW.idx-1]}`;
+    SFX.move();
+    if(OW.idx===L.moves.length) $("owWhy").innerHTML+=`<br><br>🎓 Line complete! Now go play it from memory in the <b>📖 Opening trainer</b>.`;
+  }
+}
+
 /* ---------------- GitHub knowledge base ---------------- */
 const GH = {
-  cfgOk(){ const g=P.github; return g && g.owner && g.repo && g.token; },
+  cfgOk(){ const g=P.github; return g && g.owner && g.repo && hasSecret("gh"); },
   api(path){ return `https://api.github.com/repos/${P.github.owner}/${P.github.repo}/contents/${path}`; },
-  headers(){ return {"Authorization":"Bearer "+P.github.token, "Accept":"application/vnd.github+json"}; },
+  async headers(){
+    const tok=await getSecret("gh");
+    if(!tok) throw new Error("locked");
+    return {"Authorization":"Bearer "+tok, "Accept":"application/vnd.github+json"};
+  },
 
   async put(path, obj, msg){
-    const url=this.api(path);
+    const url=this.api(path), H=await this.headers();
     let sha;
-    const g=await fetch(url+"?ref="+(P.github.branch||"main"),{headers:this.headers()});
+    const g=await fetch(url+"?ref="+(P.github.branch||"main"),{headers:H});
     if(g.ok){ sha=(await g.json()).sha; }
     const body={ message:msg, branch:P.github.branch||"main",
       content: btoa(unescape(encodeURIComponent(JSON.stringify(obj,null,2)))) };
     if(sha) body.sha=sha;
-    const r=await fetch(url,{method:"PUT",headers:this.headers(),body:JSON.stringify(body)});
+    const r=await fetch(url,{method:"PUT",headers:H,body:JSON.stringify(body)});
     if(!r.ok) throw new Error("GitHub "+r.status);
     return true;
   },
@@ -225,13 +339,16 @@ const GH = {
 };
 
 /* ---------------- Claude coach (optional) ---------------- */
+function hasClaude(){ return hasSecret("ak"); }        // configured (may still be locked)
+function claudeReady(){ return !!SEC.ak || !!P.anthropicKey; } // unlocked in memory this session
 async function askClaude(prompt){
-  if(!P.anthropicKey) throw new Error("no key");
+  const key=await getSecret("ak");
+  if(!key) throw new Error("no key");
   const res=await fetch("https://api.anthropic.com/v1/messages",{
     method:"POST",
     headers:{
       "Content-Type":"application/json",
-      "x-api-key":P.anthropicKey,
+      "x-api-key":key,
       "anthropic-version":"2023-06-01",
       "anthropic-dangerous-direct-browser-access":"true"
     },
@@ -250,8 +367,9 @@ function parseJSON(txt){
 function openSettings(){
   $("setName").value=P.name;
   $("ghOwner").value=P.github.owner; $("ghRepo").value=P.github.repo;
-  $("ghToken").value=P.github.token; $("ghBranch").value=P.github.branch||"main";
-  $("akey").value=P.anthropicKey;
+  $("ghToken").value=""; $("ghToken").placeholder = hasSecret("gh") ? "•••• stored encrypted — type to replace" : "Fine-grained token (github_pat_…)";
+  $("ghBranch").value=P.github.branch||"main";
+  $("akey").value=""; $("akey").placeholder = hasSecret("ak") ? "•••• stored encrypted — type to replace" : "sk-ant-… (optional, paid)";
   $("setVoice").textContent="🔈 Voice: "+(P.voice?"on":"off");
   $("setSfx").textContent="🎵 Sound FX: "+(P.sfx?"on":"off");
   show("screen-settings");
@@ -261,12 +379,15 @@ function bindSettings(){
   $("setBack").onclick=()=>{renderHome();show("screen-home");};
   $("setVoice").onclick=()=>{P.voice=!P.voice; $("setVoice").textContent="🔈 Voice: "+(P.voice?"on":"off"); if(P.voice)say("Voice coach online. Let's train, champion!"); saveP();};
   $("setSfx").onclick=()=>{P.sfx=!P.sfx; $("setSfx").textContent="🎵 Sound FX: "+(P.sfx?"on":"off"); SFX.move(); saveP(); hud();};
-  $("setSave").onclick=()=>{
+  $("setSave").onclick=async ()=>{
     P.name=($("setName").value.trim()||"player1").replace(/[^\w-]/g,"_");
-    P.github={owner:$("ghOwner").value.trim(), repo:$("ghRepo").value.trim(),
-              token:$("ghToken").value.trim(), branch:$("ghBranch").value.trim()||"main"};
-    P.anthropicKey=$("akey").value.trim();
-    saveP(); toast("Settings saved ✓"); renderHome(); show("screen-home");
+    P.github.owner=$("ghOwner").value.trim();
+    P.github.repo=$("ghRepo").value.trim();
+    P.github.branch=$("ghBranch").value.trim()||"main";
+    const ghT=$("ghToken").value.trim(), ak=$("akey").value.trim();
+    if(ghT) await storeSecret("gh", ghT);
+    if(ak)  await storeSecret("ak", ak);
+    saveP(); toast("Settings saved ✓ (keys encrypted)"); renderHome(); show("screen-home");
   };
   $("btnMute").onclick=()=>{P.sfx=!P.sfx; hud(); saveP(); if(P.sfx)SFX.move();};
 }

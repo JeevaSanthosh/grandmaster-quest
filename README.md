@@ -11,14 +11,16 @@ A pure static web app: no server, no build step, no dependencies to install. Pus
 ### 🎯 Adaptive placement test
 New players start with 1–3 quick **real games** against Stockfish. The app measures each game's result *and* average centipawn loss per move in realtime, adapting the engine's strength between games. Clearly-new or clearly-strong players are placed after a single game; borderline players get up to three. Output: the correct starting level (1–10) and a provisional Elo — no one grinds through lessons they've already outgrown.
 
-### 🪜 10-level mastery curriculum
+### 🪜 12-level mastery curriculum
 | Levels | What's trained | How |
 |---|---|---|
 | 1–4 | Piece movement: pawn, knight, bishop/rook, queen/king | Interactive star-collecting drills |
 | 5 | Castling, en passant, promotion | Quiz with instant explanations |
 | 6 | Checkmate patterns (back-rank, ladder, queen mates) | Real mate-in-1 puzzles |
 | 7 | Modern opening trends (Italian revival, London boom, engine-era h-pawn attacks, the Sicilian) | Quiz |
-| 8–10 | Rated arena play vs ~800 / ~1300 / full-strength engine | Realtime matches |
+| 8 | Opening Lab: White Weapons — Italian, London, Vienna, Queen's Gambit | Repertoire trainer |
+| 9 | Opening Lab: Black Weapons — Najdorf, Caro-Kann, Scandinavian, KID | Repertoire trainer |
+| 10–12 | Rated arena play vs ~800 / ~1300 / full-strength engine | Realtime matches |
 
 Every mission in a level must be cleared before **automatic level-up** — no gaps in the fundamentals. Struggle badly at an arena level (3 straight low-accuracy losses) and the coach gently offers a step back to sharpen up.
 
@@ -36,6 +38,8 @@ Eight kid-friendly reference chapters, always available from the home screen:
 6. **The three phases** — opening principles, middlegame planning, endgame technique
 7. **Tactics glossary** — fork, pin, skewer, discovered attack, double check, back-rank mate, hanging pieces
 8. **Tournament rules & etiquette** — touch move, clocks & time controls, sportsmanship
+9. **📖 Opening walkthroughs** — every trainer line stepped through move-by-move on a live board, with the WHY behind each move
+10. **🏁 Endgame essentials** — king activation, passed pawns, the three must-know endgames, opposition
 
 ### ⚔ Realtime matches vs Stockfish (WASM)
 - Play as **White, Black, or random** — the board flips for Black
@@ -58,8 +62,8 @@ Provisional rating from placement, then standard K=40 updates after every rated 
 ### 📋 Post-match coach report
 After **every** match: accuracy score, blunder list with exact move numbers and centipawn losses, what went well, three actionable improvement targets, and a motivational quote. The report engine is Stockfish-powered and fully local; the Claude key upgrades it to natural-language coaching.
 
-### 📖 Opening repertoire trainer
-Four modern, club-tested lines — **Italian Game**, **London System**, **Sicilian Najdorf**, **Caro-Kann** — trained by playing your side's book moves from memory. Wrong move → retry → targeted hint. Three clean run-throughs = line mastered.
+### 📖 Opening repertoire trainer — 8 modern lines
+**White**: Italian Game, London System, Vienna Game & Gambit, Queen's Gambit. **Black**: Sicilian Najdorf, Caro-Kann, Scandinavian, King's Indian. Play your side's book moves from memory; each correct move shows its "why". Wrong move → retry → targeted hint. Three clean run-throughs = line mastered. Levels 8–9 (the Opening Labs) require one clean run of each line to advance.
 
 ### 🔊 Voice narration & sound effects
 Web Speech coach lines ("Check! Defend your king.") and WebAudio move/capture/check/victory sounds. Both toggleable in Settings.
@@ -112,9 +116,13 @@ No server, no CI, no secrets required — the site runs on every visit, and ever
 
 The token is stored only in the player's browser (`localStorage`) and is scoped to a single repo. Matches auto-sync on completion; the dashboard has a manual "Sync now" button.
 
-## 🤖 Optional Claude coach
+## 🤖 Coaching: free by default, Claude as an upgrade
 
-Add an Anthropic API key in **⚙ Settings** to unlock the live in-match explainer, ask-the-coach Q&A, smarter hints, and natural-language match reports. Without it, the built-in Stockfish coach covers everything locally. On shared devices, use a low-spend-limit key — anything stored in a browser is readable by whoever uses that browser.
+The **built-in Stockfish coach is free** and is the default: it explains engine moves, answers "Why?" with real centipawn data, gives hints, and writes the post-match reports — all in the browser, no account, no cost. Adding an Anthropic API key in **⚙ Settings** upgrades commentary, Q&A, and reports to natural language — note the Anthropic API is **paid** (there is no free tier); use a low-spend-limit key.
+
+## 🔐 Key security
+
+The repo and the GitHub Pages site are public — so no token or API key ever appears in either. Keys entered in Settings are encrypted **on the device** with AES-256-GCM (key derived from the parent PIN via PBKDF2, 150k iterations) before being stored; only ciphertext sits in localStorage, and decryption happens in memory after a PIN prompt, once per session.
 
 ## 🧱 Project structure
 
@@ -142,6 +150,9 @@ grandmaster-quest/
 
 ## 📜 Version history
 
+See **[CHANGELOG.md](CHANGELOG.md)** for full details.
+
+- **v3** — Opening walkthroughs on a live board, 4 new trending lines (Vienna, Queen's Gambit, Scandinavian, KID), two Opening Lab levels (curriculum now 12 levels, auto-migrated), encrypted key vault (AES-256-GCM + PIN), endgame handbook chapter, upgraded free coach
 - **v2** — Chess handbook (8 reference chapters), replayable cleared levels, live Claude in-match explainer ("Why?" + ask-the-coach), richer auto-commentary
 - **v1** — Placement test, 10-level curriculum, realtime Stockfish matches (colors + clocks), Elo tracking, coach reports, repertoire trainer, voice/SFX, parent dashboard, GitHub knowledge base
 

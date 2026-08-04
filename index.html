@@ -281,7 +281,7 @@
         <button class="ghost opt" id="setSfx">🎵 Sound FX: on</button>
       </div>
       <h3 class="mt">GitHub knowledge base <span class="small dim">(optional)</span></h3>
-      <p class="small dim">Stores every match report + profile as JSON in your own repo. Create a fine-grained token with <b>Contents: read/write</b> on that repo only. The token stays in this browser.</p>
+      <p class="small dim">Stores every match report + profile as JSON in your own repo. Create a fine-grained token with <b>Contents: read/write</b> on that repo only. 🔐 The token is <b>encrypted with your parent PIN</b> (AES-256) before it touches this device's storage — it is never in the public repo or the website code.</p>
       <div class="grid mt" style="gap:8px">
         <input id="ghOwner" placeholder="GitHub username / org">
         <input id="ghRepo" placeholder="Repository (e.g. chess-knowledge-base)">
@@ -289,8 +289,8 @@
         <input id="ghBranch" placeholder="Branch (default: main)">
       </div>
       <h3 class="mt">Claude coach <span class="small dim">(optional)</span></h3>
-      <p class="small dim">Add your Anthropic API key for live AI commentary &amp; smarter reports. Without it, the built-in Stockfish coach is used. Key stays in this browser.</p>
-      <input id="akey" placeholder="sk-ant-…" type="password">
+      <p class="small dim">Optional &amp; paid (there is no free Anthropic API). Without a key, the <b>free built-in Stockfish coach</b> handles commentary, "Why?", hints and reports. 🔐 If added, the key is encrypted with your parent PIN (AES-256) on this device only.</p>
+      <input id="akey" placeholder="sk-ant-… (optional, paid)" type="password">
       <div class="row mt spread">
         <button class="ghost" id="setBack">← Home</button>
         <button id="setSave">Save settings</button>

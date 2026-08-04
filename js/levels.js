@@ -94,26 +94,131 @@ const LEVELS = [
     o:["The Sicilian Defence (1...c5)","1...a6 and hope","Resigning","1...f6"], a:0,
     why:"The Sicilian — especially the Najdorf — is still the sharpest scoring weapon in the database."},
  ]},
- {n:8,  title:"Arena: Rookie League",  sub:"Beat the engine (≈800) — 2 wins to advance", type:"play", winsNeeded:2, skill:2},
- {n:9,  title:"Arena: Club Crusher",   sub:"Beat the engine (≈1300) — 3 wins to advance", type:"play", winsNeeded:3, skill:7},
- {n:10, title:"Grandmaster Track",     sub:"Full-strength engine — the endless summit",   type:"play", winsNeeded:999, skill:17},
+ {n:8,  title:"Opening Lab: White Weapons", sub:"Master one clean run of each White line", type:"rep", lines:["italian","london","vienna","qgd"]},
+ {n:9,  title:"Opening Lab: Black Weapons", sub:"Master one clean run of each Black line", type:"rep", lines:["najdorf","carokann","scandi","kid"]},
+ {n:10, title:"Arena: Rookie League",  sub:"Beat the engine (≈800) — 2 wins to advance", type:"play", winsNeeded:2, skill:2},
+ {n:11, title:"Arena: Club Crusher",   sub:"Beat the engine (≈1300) — 3 wins to advance", type:"play", winsNeeded:3, skill:7},
+ {n:12, title:"Grandmaster Track",     sub:"Full-strength engine — the endless summit",   type:"play", winsNeeded:999, skill:17},
 ];
 
 /* -------- Opening repertoire (modern, club-tested) --------
-   moves = full SAN sequence from the start; side = which color the student plays */
+   moves = full SAN sequence from the start; side = which color the student plays
+   why   = one explanation per ply — used by the handbook walkthrough & trainer */
 const REPERTOIRE = [
  {id:"italian", side:"w", name:"Italian Game — Giuoco Pianissimo",
   desc:"The modern top-level main stage. Slow build, rich plans: c3+d3, castle, then expand.",
-  moves:["e4","e5","Nf3","Nc6","Bc4","Bc5","c3","Nf6","d3","d6","O-O","O-O"]},
+  moves:["e4","e5","Nf3","Nc6","Bc4","Bc5","c3","Nf6","d3","d6","O-O","O-O"],
+  why:["Grab the center and open lines for your bishop and queen.",
+       "Black stakes an equal claim in the center.",
+       "Develop with tempo — the knight attacks the e5 pawn.",
+       "Black defends e5 and develops a piece at the same time.",
+       "The Italian bishop! It aims straight at f7 — Black's weakest square.",
+       "Black mirrors you: an active bishop eyeing f2.",
+       "The modern signature move: prepare d4 to build a big center later.",
+       "Black develops and counterattacks your e4 pawn.",
+       "'Pianissimo' = very quiet: d3 supports e4 and frees the c1 bishop. Slow, but full of poison.",
+       "Black matches the slow build, propping up e5.",
+       "King safety first — always. Castling connects the rooks too.",
+       "Both kings safe. Now the real maneuvering battle begins — this is where modern GMs earn their wins."]},
  {id:"london", side:"w", name:"London System",
   desc:"Today's most popular 1.d4 setup: Bf4, e3, solid triangle, attack later.",
-  moves:["d4","d5","Bf4","Nf6","e3","e6","Nf3","Bd6","Bg3","O-O","Bd3","c5","c3","Nc6"]},
+  moves:["d4","d5","Bf4","Nf6","e3","e6","Nf3","Bd6","Bg3","O-O","Bd3","c5","c3","Nc6"],
+  why:["Claim the center from the queenside.",
+       "Black mirrors the claim.",
+       "THE London move: bishop OUT before e3 would lock it behind the pawns.",
+       "Black develops naturally.",
+       "Build the famous pawn triangle (c3–d4–e3): rock solid.",
+       "Black opens a path for the f8 bishop.",
+       "Develop and prepare to castle.",
+       "Black challenges your best piece — the London bishop.",
+       "Keep the bishop! And if Black ever takes on g3, hxg3 opens the h-file for your rook.",
+       "Black castles.",
+       "Point the light bishop at h7 — the classic attacking diagonal against a castled king.",
+       "Black strikes at the base of your pawn chain.",
+       "Reinforce d4 — triangle complete. Your position is ready-made; now find the attack.",
+       "Black finishes development. Typical plans for you: Ne5, Qf3–h3, kingside storm."]},
  {id:"najdorf", side:"b", name:"Sicilian Najdorf setup",
   desc:"The sharpest scoring defence to 1.e4 — the choice of world champions.",
-  moves:["e4","c5","Nf3","d6","d4","cxd4","Nxd4","Nf6","Nc3","a6"]},
+  moves:["e4","c5","Nf3","d6","d4","cxd4","Nxd4","Nf6","Nc3","a6"],
+  why:["White grabs the center.",
+       "The Sicilian! Fight for the d4 square from the side — an unbalanced, fighting game from move one.",
+       "White develops toward d4.",
+       "Control e5 and open the future for your light bishop.",
+       "White opens the center.",
+       "The Sicilian bargain: trade your side pawn for White's CENTER pawn — a great deal.",
+       "White recaptures with the knight.",
+       "Hit e4 immediately — make White react to you.",
+       "White defends e4.",
+       "THE Najdorf move. Quiet-looking, but it stops Nb5 and Bb5 and prepares ...e5 plus ...b5 queenside expansion. World champions have trusted this for 70 years."]},
  {id:"carokann", side:"b", name:"Caro-Kann — Advance, short system",
   desc:"Rock-solid vs 1.e4: get the bishop out BEFORE ...e6. A modern favourite.",
-  moves:["e4","c6","d4","d5","e5","Bf5","Nf3","e6","Be2","Nd7"]},
+  moves:["e4","c6","d4","d5","e5","Bf5","Nf3","e6","Be2","Nd7"],
+  why:["White grabs the center.",
+       "Prepare ...d5 with a super-solid, low-risk structure.",
+       "White builds a big center.",
+       "Challenge it head-on.",
+       "The Advance variation — White grabs space and locks the center.",
+       "The KEY Caro-Kann idea: bishop OUT before ...e6 would wall it in forever.",
+       "White develops.",
+       "NOW solidify with ...e6 — your bishop is already free and happy.",
+       "White develops calmly.",
+       "Flexible: the knight supports ...c5 breaks and can reroute. Your position is a fortress with plans."]},
+ {id:"vienna", side:"w", name:"Vienna Game & Gambit",
+  desc:"The internet-era sensation: develop first, then strike with f4 like a prepared King's Gambit.",
+  moves:["e4","e5","Nc3","Nf6","f4","d5","fxe5","Nxe4","Nf3","Be7","d4","O-O"],
+  why:["Take the center.",
+       "Black mirrors.",
+       "The Vienna: develop the knight FIRST and keep the f4 strike in reserve — sneakier than the King's Gambit.",
+       "Black develops naturally… right into your plan.",
+       "Strike! The Vienna Gambit — hugely popular online because most opponents don't know the theory.",
+       "Black's best reply is this center counter (grabbing your f-pawn instead loses to e5!).",
+       "Take the center pawn.",
+       "Black's knight jumps into the outpost.",
+       "Develop, defend, and prepare d4 — you're fully coordinated.",
+       "Black plays it safe.",
+       "Build the big center with tempo.",
+       "Black castles. You have space, a half-open f-file, and attacking chances — the Vienna dream."]},
+ {id:"qgd", side:"w", name:"Queen's Gambit — classical main line",
+  desc:"The timeless 1.d4 weapon (yes, the one from the show) — offer a pawn to rule the center.",
+  moves:["d4","d5","c4","e6","Nc3","Nf6","Bg5","Be7","e3","O-O","Nf3","Nbd7"],
+  why:["Claim the center.",
+       "Black claims back.",
+       "The Queen's Gambit: offer a wing pawn to lure Black's grip off the center. It's not really a sacrifice — you usually regain it.",
+       "Black declines solidly, keeping d5 protected.",
+       "Develop and add pressure on d5.",
+       "Black develops.",
+       "Pin the knight — now d5 is harder to defend and Black's kingside feels the squeeze.",
+       "Black calmly breaks the pin.",
+       "Solid structure; the dark-square bishop is already outside.",
+       "Black castles.",
+       "Complete development — every piece has a job.",
+       "The classical tabiya reached — the position every world champion since Steinitz has played. Plans: Rc1, cxd5, minority attack."]},
+ {id:"scandi", side:"b", name:"Scandinavian Defence — Qa5 main line",
+  desc:"Strike the center on move ONE. Simple plans, no theory maze — a club-player favourite vs 1.e4.",
+  moves:["e4","d5","exd5","Qxd5","Nc3","Qa5","d4","Nf6","Nf3","c6"],
+  why:["White takes the center.",
+       "Hit it immediately! No waiting, no theory dodging — the whole point of the Scandinavian.",
+       "White wins the pawn… temporarily.",
+       "Take it right back. Yes, the queen comes out early — here it's the plan, not a mistake.",
+       "White develops WITH tempo on your queen…",
+       "…but a5 is the safe square: the queen eyes c3 and can't be chased easily.",
+       "White builds the center.",
+       "Develop and control e4.",
+       "White develops.",
+       "The system move: gives your queen a retreat (c7), blunts Nb5 tricks, and preps a granite ...Bf5/...e6 setup."]},
+ {id:"kid", side:"b", name:"King's Indian Defence setup",
+  desc:"The hypermodern counterpunch vs 1.d4: let White build the center — then burn it down.",
+  moves:["d4","Nf6","c4","g6","Nc3","Bg7","e4","d6","Nf3","O-O"],
+  why:["White claims the center.",
+       "Control e4 from a distance — hypermodern style: influence the center before occupying it.",
+       "White expands.",
+       "Announce the fianchetto: your g7 bishop will breathe fire down the long diagonal all game.",
+       "White develops.",
+       "The dragon bishop takes its throne.",
+       "White builds a HUGE center — and you allow it on purpose. It's a target, not a threat.",
+       "Restrain e5 and prepare your counterstrike.",
+       "White develops.",
+       "Castle — then hit back with ...e5 or ...c5. Kasparov's and Fischer's favourite counterattack."]},
 ];
 
 /* -------- Chess Handbook: the full technical foundation -------- */
@@ -194,6 +299,35 @@ const HANDBOOK = [
    <p>Each player has their own countdown; make your move, then press the clock with the <b>same hand</b>. Run out of time — "flag fall" — and you lose (unless the opponent can't possibly mate, then it's a draw). Common controls: classical (90+ min), rapid (10–60 min), blitz (3–5 min), bullet (1–2 min).</p>
    <h3>Good sport basics</h3>
    <p>Shake hands before and after, resign gracefully by tipping your king or offering a hand, and never gloat — today's opponent is tomorrow's training partner. Analyzing the game together afterwards is how everyone levels up.</p>`},
+ {id:"openings", icon:"📖", title:"Opening walkthroughs — step by step", html:`
+   <p>Every line from the Opening Trainer, explained <b>move by move on a live board</b>. Pick a line, then step through with Next — each move comes with the WHY behind it.</p>
+   <div class="row" id="owSel" style="margin:10px 0"></div>
+   <div class="board" id="owBoard" style="margin:8px auto;max-width:360px"></div>
+   <div class="row spread" style="max-width:360px;margin:8px auto">
+     <button class="ghost" id="owPrev">← Prev</button>
+     <span class="small dim" id="owStep">—</span>
+     <button class="ghost" id="owNext">Next →</button>
+   </div>
+   <div class="bubble" id="owWhy" style="margin-top:8px">Pick a line above to begin.</div>`},
+ {id:"endgame", icon:"🏁", title:"Endgame essentials", html:`
+   <h3>Why endgames win games</h3>
+   <p>Most kids' games are decided after the queens leave the board. Grandmasters are grandmasters largely because they convert endgames that others draw — and draw endgames that others lose.</p>
+   <h3>The king wakes up</h3>
+   <p>With few pieces left, the king becomes a fighting piece worth ~4 points. <b>March it to the center.</b> The player whose king arrives first usually wins.</p>
+   <h3>Passed pawns must be pushed</h3>
+   <p>A <b>passed pawn</b> has no enemy pawn that can block or capture it on its way to promotion. Push it, escort it with the king, and put your rook <b>behind</b> it (yours or theirs — behind is best).</p>
+   <h3>The three endgames to master first</h3>
+   <ul>
+     <li><b>King + Queen vs King</b> — box the king to the edge with the queen a knight's-move away, walk your king up, deliver mate. Never stalemate!</li>
+     <li><b>King + Rook vs King</b> — the "rook ladder": cut the king off rank by rank, mate on the edge.</li>
+     <li><b>King + Pawn vs King</b> — learn <b>opposition</b>: kings facing off with one square between them; whoever does NOT have to move usually wins the fight for the promotion square.</li>
+   </ul>
+   <h3>Golden rules</h3>
+   <ul>
+     <li>Ahead in material? <b>Trade pieces, not pawns.</b> Behind? Trade pawns, not pieces.</li>
+     <li>Rooks belong <b>behind passed pawns</b> and on the 7th rank.</li>
+     <li>"Do not hurry" — in endgames, improving your worst piece beats rushing.</li>
+   </ul>`},
 ];
 
 const QUIZ_LOCAL_QUOTES = [
