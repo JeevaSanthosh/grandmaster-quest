@@ -117,6 +117,19 @@ input.pin{width:110px;font-family:var(--mono);letter-spacing:.4em;text-align:cen
 .repline .nm span{font-size:12px;color:var(--dim)}
 .repline .ms{font-family:var(--mono);font-size:11px;color:var(--green)}
 
+.booklist{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.bookitem{display:flex;gap:10px;align-items:center;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);cursor:pointer;font-size:14px}
+.bookitem:hover{border-color:var(--amber)}
+.bookitem.on{border-color:var(--amber);color:var(--amber)}
+.bookbody{font-size:14px;line-height:1.65}
+.bookbody h3{color:var(--amber);margin:14px 0 4px;font-size:14px;letter-spacing:.04em;text-transform:uppercase}
+.bookbody p{margin:6px 0}
+.bookbody ul{margin:6px 0 6px 18px}
+.bookbody li{margin:4px 0}
+.bookbody b{color:var(--ink)}
+.bookbody .ex{font-family:var(--mono);font-size:12.5px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0;display:block}
+.askrow input{flex:1;min-width:180px}
+
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .spread{justify-content:space-between}
 .mt{margin-top:14px}

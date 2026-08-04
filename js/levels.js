@@ -116,6 +116,86 @@ const REPERTOIRE = [
   moves:["e4","c6","d4","d5","e5","Bf5","Nf3","e6","Be2","Nd7"]},
 ];
 
+/* -------- Chess Handbook: the full technical foundation -------- */
+const HANDBOOK = [
+ {id:"board", icon:"🗺", title:"The board & coordinates", html:`
+   <h3>The battlefield</h3>
+   <p>The board is an 8×8 grid of 64 squares. Set it up so a <b>light square sits in each player's bottom-right corner</b> — "light on the right."</p>
+   <h3>Naming squares</h3>
+   <p>Columns are <b>files</b> (a–h, left to right from White's view). Rows are <b>ranks</b> (1–8, White's side to Black's side). Every square = file + rank.</p>
+   <span class="ex">e4 = e-file, 4th rank — the most famous square in chess.<br>White queen starts on d1, Black queen on d8 — "queen on her own color."</span>
+   <h3>Center, flanks, diagonals</h3>
+   <p>The four middle squares (d4, d5, e4, e5) are the <b>center</b> — pieces control the most squares from there, which is why the whole opening battle is about it. The a–c files are the <b>queenside</b>, f–h the <b>kingside</b>.</p>`},
+ {id:"pieces", icon:"♟", title:"How every piece moves & piece values", html:`
+   <h3>Movement</h3>
+   <ul>
+     <li><b>Pawn ♙</b> — forward 1 square (2 from its start square), but captures <b>diagonally</b> only. Never backwards.</li>
+     <li><b>Knight ♘</b> — an "L": 2 squares one way + 1 sideways. The <b>only piece that jumps</b> over others.</li>
+     <li><b>Bishop ♗</b> — any distance on diagonals. Each bishop lives on one color forever.</li>
+     <li><b>Rook ♖</b> — any distance on files and ranks (straight lines).</li>
+     <li><b>Queen ♕</b> — rook + bishop combined: any straight or diagonal line.</li>
+     <li><b>King ♔</b> — exactly 1 square in any direction. Can never move onto an attacked square.</li>
+   </ul>
+   <h3>Piece values (the trading calculator)</h3>
+   <span class="ex">Pawn = 1 · Knight = 3 · Bishop = 3 · Rook = 5 · Queen = 9 · King = the game</span>
+   <p>Use values before every trade: winning a rook (5) for a bishop (3) is called <b>winning the exchange</b>. Two rooks (10) slightly outgun a queen (9). Values bend with position — an attacking knight can outplay a sleeping rook.</p>`},
+ {id:"special", icon:"✨", title:"Special moves: castling, en passant, promotion", html:`
+   <h3>Castling (the only 2-piece move)</h3>
+   <p>King slides <b>two squares</b> toward a rook; that rook hops to the square the king crossed. Kingside = <b>O-O</b>, queenside = <b>O-O-O</b>. All conditions must hold:</p>
+   <ul>
+     <li>Neither the king nor that rook has ever moved</li>
+     <li>No pieces between them</li>
+     <li>The king is not in check, and doesn't pass through or land on an attacked square</li>
+   </ul>
+   <h3>En passant ("in passing")</h3>
+   <p>If an enemy pawn jumps two squares and lands <b>beside</b> your pawn on the 5th rank (4th for Black), you may capture it as if it had moved only one square — but <b>only on the very next move</b>. Miss it and the right is gone.</p>
+   <h3>Promotion</h3>
+   <p>A pawn reaching the last rank <b>must</b> become a queen, rook, bishop, or knight (your choice, even a second queen). Choosing a knight — <b>underpromotion</b> — occasionally wins by fork or avoids stalemate.</p>`},
+ {id:"check", icon:"⚔", title:"Check, checkmate, stalemate & every draw", html:`
+   <h3>Check</h3>
+   <p>Your king is attacked. You <b>must</b> answer it immediately by one of exactly three ways: <b>move</b> the king, <b>block</b> the attack, or <b>capture</b> the attacker.</p>
+   <h3>Checkmate — the win</h3>
+   <p>The king is in check and none of the three escapes exist. Game over, attacker wins. Written with <b>#</b>.</p>
+   <h3>Stalemate — the sneaky draw</h3>
+   <p>The player to move is <b>not</b> in check but has <b>zero legal moves</b>. It's a draw — the #1 way winning beginners accidentally throw away victories. When far ahead, always leave the enemy king a move.</p>
+   <h3>All the other draws</h3>
+   <ul>
+     <li><b>Threefold repetition</b> — same position occurs 3 times</li>
+     <li><b>50-move rule</b> — 50 moves with no capture or pawn move</li>
+     <li><b>Insufficient material</b> — e.g. king vs king, or king + bishop vs king (no mate possible)</li>
+     <li><b>Agreement</b> — both players simply agree</li>
+   </ul>`},
+ {id:"notation", icon:"✍", title:"Reading & writing chess notation", html:`
+   <h3>Algebraic notation (SAN)</h3>
+   <p>Piece letter + destination square. Pieces: <b>K</b>ing, <b>Q</b>ueen, <b>R</b>ook, <b>B</b>ishop, <b>N</b> for knight. Pawns get no letter.</p>
+   <span class="ex">e4 — pawn to e4<br>Nf3 — knight to f3<br>Bxc6 — bishop <b>captures</b> on c6 (x = capture)<br>exd5 — the e-pawn captures on d5<br>O-O — castle kingside · O-O-O — queenside<br>e8=Q — pawn promotes to queen<br>Qh5+ — check · Qxf7# — checkmate<br>Rad1 — the a-file rook (when both rooks could go)</span>
+   <p>Annotators add feelings: <b>!</b> great move, <b>!!</b> brilliant, <b>?</b> mistake, <b>??</b> blunder. The scoresheet in every match here is written in SAN — read it back after games; it's how all chess books and databases speak.</p>`},
+ {id:"phases", icon:"🕰", title:"The three phases: opening, middlegame, endgame", html:`
+   <h3>Opening (moves ~1–12)</h3>
+   <p>Three jobs, in order of importance: <b>control the center</b> with pawns and pieces, <b>develop</b> knights and bishops off the back rank, and <b>castle early</b>. Avoid moving the same piece twice or bringing the queen out early where it gets chased.</p>
+   <h3>Middlegame</h3>
+   <p>The battle of plans. Ask every move: what does my opponent threaten? Where are the weak pawns and open files? Rooks belong on open files; knights want protected central <b>outposts</b>; attacks target the enemy king's shelter.</p>
+   <h3>Endgame</h3>
+   <p>Few pieces left — now the <b>king becomes a fighter</b>: march it to the center. Passed pawns (no enemy pawn can stop them) must be pushed. Learn king+pawn vs king and the rook-ladder mate first; endgames are where grandmasters harvest points.</p>`},
+ {id:"tactics", icon:"🎯", title:"Tactics glossary: the weapons", html:`
+   <ul>
+     <li><b>Fork</b> — one piece attacks two targets at once. Knights are fork machines (a knight hitting king + queen is the "royal fork").</li>
+     <li><b>Pin</b> — a piece can't move because a bigger piece stands behind it on the line. Pinned to the king = absolutely can't move.</li>
+     <li><b>Skewer</b> — a pin in reverse: the big piece is in front and must move, exposing the one behind.</li>
+     <li><b>Discovered attack</b> — move one piece and unveil an attack from the piece behind it. With check, it's often crushing.</li>
+     <li><b>Double check</b> — two pieces check at once; the king <b>must</b> move.</li>
+     <li><b>Back-rank mate</b> — a rook or queen lands on the home rank while the king is fenced in by its own pawns. Give your king "luft" (an escape hole) in time.</li>
+     <li><b>Hanging piece</b> — undefended and free to take. Before every move, scan: <b>checks, captures, threats</b> — in that order.</li>
+   </ul>`},
+ {id:"etiquette", icon:"🤝", title:"Tournament rules & etiquette", html:`
+   <h3>Touch move</h3>
+   <p>In serious chess, touch a piece and you <b>must move it</b>; touch an enemy piece and you must capture it if legal. Say "j'adoube" (adjust) before straightening a piece.</p>
+   <h3>Clocks</h3>
+   <p>Each player has their own countdown; make your move, then press the clock with the <b>same hand</b>. Run out of time — "flag fall" — and you lose (unless the opponent can't possibly mate, then it's a draw). Common controls: classical (90+ min), rapid (10–60 min), blitz (3–5 min), bullet (1–2 min).</p>
+   <h3>Good sport basics</h3>
+   <p>Shake hands before and after, resign gracefully by tipping your king or offering a hand, and never gloat — today's opponent is tomorrow's training partner. Analyzing the game together afterwards is how everyone levels up.</p>`},
+];
+
 const QUIZ_LOCAL_QUOTES = [
  "“Every chess master was once a beginner.” — Irving Chernev",
  "“When you see a good move, look for a better one.” — Emanuel Lasker",
